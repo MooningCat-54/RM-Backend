@@ -1,57 +1,88 @@
 from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy.orm import Session
 from pydantic import BaseModel
+from sqlalchemy import or_
+from sqlalchemy.orm import Session
+
 from database import get_db
 import models
 
 router = APIRouter(prefix="/api", tags=["Auth"])
 
+#register olurken kullanılan form için model
 class UserRegister(BaseModel):
     name: str
     email: str
     password: str
+    is_corporate: bool = False
 
+#login olurken kullanılan model
 class UserLogin(BaseModel):
     email: str
     password: str
 
+#çalışmayan ama veriyi almak için kullanılan model
+class PasswordResetRequest(BaseModel):
+    email: str
+
+#kayıt oluşturma apisi
 @router.post("/register", status_code=status.HTTP_201_CREATED)
 def register_user(user_data: UserRegister, db: Session = Depends(get_db)):
-    existing_user = db.query(models.Profile).filter(models.Profile.email == user_data.email).first()
+    existing_user = db.query(models.Profile).filter(
+        or_(
+            models.Profile.email == user_data.email,
+            models.Profile.username == user_data.name,
+        )
+    ).first()
     if existing_user:
-        raise HTTPException(status_code=400, detail="Bu e-posta adresi zaten kullanımda.")
-    
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="E-posta veya kullanıcı adı zaten kullanımda.",
+        )
+
     new_user = models.Profile(
         username=user_data.name,
         full_name=user_data.name,
         email=user_data.email,
-        password=user_data.password
+        is_corporate=user_data.is_corporate,
+        password=user_data.password,
     )
-    
     db.add(new_user)
     db.commit()
     db.refresh(new_user)
-    
+
     return {
         "message": "Kayıt başarılı!",
         "user_id": new_user.id,
         "name": new_user.full_name,
-        "email": new_user.email
+        "email": new_user.email,
+        "is_corporate": new_user.is_corporate,
     }
 
+#login için
 @router.post("/login")
 def login_user(credentials: UserLogin, db: Session = Depends(get_db)):
     user = db.query(models.Profile).filter(
         models.Profile.email == credentials.email,
-        models.Profile.password == credentials.password
+        models.Profile.password == credentials.password,
     ).first()
-    
     if not user:
-        raise HTTPException(status_code=400, detail="E-posta veya şifre hatalı!")
-    
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="E-posta veya şifre hatalı!",
+        )
+
     return {
         "message": "Giriş başarılı!",
         "user_id": user.id,
         "name": user.full_name,
-        "email": user.email
+        "email": user.email,
+        "is_corporate": user.is_corporate,
     }
+
+#şuan olmayan ve çalışmayan api
+@router.post("/password-reset")
+def request_password_reset(_: PasswordResetRequest):
+    raise HTTPException(
+        status_code=status.HTTP_501_NOT_IMPLEMENTED,
+        detail=":D bide şifre sıfırlamaylamı uğraşıcam.",
+    )
