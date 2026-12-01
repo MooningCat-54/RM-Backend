@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String, Float, Boolean, Date, DateTime, ForeignKey
+from sqlalchemy import Column, Integer, String, Float, Boolean, Date, DateTime, ForeignKey, UniqueConstraint
 from sqlalchemy.orm import relationship
 from datetime import datetime
 from database import Base
@@ -17,6 +17,7 @@ class Profile(Base):
     avatar_url = Column(String, nullable=True)
     banner_url = Column(String, nullable=True)
     bio = Column(String, nullable=True)
+    store_address = Column(String, nullable=True)
     is_corporate = Column(Boolean, default=False)
     is_active = Column(Boolean, default=True, nullable=False)
     created_at = Column(DateTime, default=datetime.utcnow)
@@ -156,4 +157,30 @@ class Report(Base):
     target_id = Column(Integer, nullable=False)
     reason = Column(String, nullable=False)
     status = Column(String, default="pending", nullable=False)
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+
+
+class StoreRating(Base):
+    __tablename__ = "store_ratings"
+    __table_args__ = (
+        UniqueConstraint("store_id", "rater_id", name="uq_store_rating_rater"),
+    )
+
+    id = Column(Integer, primary_key=True, index=True)
+    store_id = Column(Integer, ForeignKey("profiles.id", ondelete="CASCADE"), nullable=False)
+    rater_id = Column(Integer, ForeignKey("profiles.id", ondelete="CASCADE"), nullable=False)
+    rating = Column(Integer, nullable=False)
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
+
+
+class ProfileFollow(Base):
+    __tablename__ = "profile_follows"
+    __table_args__ = (
+        UniqueConstraint("followed_id", "follower_id", name="uq_profile_follow_pair"),
+    )
+
+    id = Column(Integer, primary_key=True, index=True)
+    followed_id = Column(Integer, ForeignKey("profiles.id", ondelete="CASCADE"), nullable=False)
+    follower_id = Column(Integer, ForeignKey("profiles.id", ondelete="CASCADE"), nullable=False)
     created_at = Column(DateTime, default=datetime.utcnow, nullable=False)

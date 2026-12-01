@@ -20,7 +20,10 @@ def get_db():
 #eklenip silinen satırlar için hata vermesin diye
 def upgrade_existing_schema():
     additions = {
-        "profiles": {"is_active": "BOOLEAN NOT NULL DEFAULT 1"},
+        "profiles": {
+            "is_active": "BOOLEAN NOT NULL DEFAULT 1",
+            "store_address": "VARCHAR",
+        },
         "products": {
             "original_model_id": "INTEGER REFERENCES product_models(id) ON DELETE SET NULL",
             "condition": "VARCHAR",

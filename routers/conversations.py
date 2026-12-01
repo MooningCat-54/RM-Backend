@@ -11,7 +11,7 @@ import models
 
 router = APIRouter(prefix="/api", tags=["Conversations"])
 
-
+#form verileri için modeller
 class ConversationCreate(BaseModel):
     user_id: int
     recipient_id: int
@@ -19,12 +19,14 @@ class ConversationCreate(BaseModel):
     request_id: Optional[int] = None
 
 
+#messajı oluşturmak için en az bir karakter
 class MessageCreate(BaseModel):
     conversation_id: int
     sender_id: int
     content: str = Field(min_length=1)
 
 
+#veride eğer bir ilan numarası varsa ilan numarı ile conversation nesnesini özet başka bir nesnede birleştiriyor yardımcı fonksiyon
 def conversation_response(
     conversation: models.Conversation,
     user_id: int,
@@ -68,7 +70,7 @@ def conversation_response(
         "unread_count": 0,
     }
 
-
+#özet nesne yoksa
 def message_response(message: models.Message) -> dict:
     return {
         "id": message.id,
@@ -96,7 +98,6 @@ def get_conversations(
         .all()
     )
     return [conversation_response(conversation, user_id, db) for conversation in conversations]
-
 
 @router.post("/conversations", status_code=status.HTTP_201_CREATED)
 def start_conversation(
