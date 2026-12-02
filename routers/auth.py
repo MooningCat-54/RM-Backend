@@ -14,6 +14,8 @@ class UserRegister(BaseModel):
     email: str
     password: str
     is_corporate: bool = False
+    privacy_notice_acknowledged: bool
+    marketing_consent: bool = False
 
 #login olurken kullanılan model
 class UserLogin(BaseModel):
@@ -39,6 +41,12 @@ def register_user(user_data: UserRegister, db: Session = Depends(get_db)):
             detail="E-posta veya kullanıcı adı zaten kullanımda.",
         )
 
+    if not user_data.privacy_notice_acknowledged:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Kayıt bilgilendirmesini onaylamalısın.",
+        )
+
     new_user = models.Profile(
         username=user_data.name,
         full_name=user_data.name,
@@ -47,6 +55,18 @@ def register_user(user_data: UserRegister, db: Session = Depends(get_db)):
         password=user_data.password,
     )
     db.add(new_user)
+    db.flush()
+    db.add(models.RegistrationConsent(
+        user_id=new_user.id,
+        consent_type="privacy_notice_acknowledged",
+        document_version="registration-notice-draft-1",
+    ))
+    if user_data.marketing_consent:
+        db.add(models.RegistrationConsent(
+            user_id=new_user.id,
+            consent_type="marketing_email",
+            document_version="marketing-consent-1",
+        ))
     db.commit()
     db.refresh(new_user)
 
