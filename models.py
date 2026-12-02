@@ -27,6 +27,16 @@ class Profile(Base):
     bids = relationship("Bid", back_populates="user", cascade="all, delete-orphan")
 
 
+class RegistrationConsent(Base):
+    __tablename__ = "registration_consents"
+
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, ForeignKey("profiles.id", ondelete="CASCADE"), nullable=False, index=True)
+    consent_type = Column(String, nullable=False)
+    document_version = Column(String, nullable=False)
+    accepted_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+
+
 class Product(Base):
     __tablename__ = "products"
 
@@ -183,4 +193,16 @@ class ProfileFollow(Base):
     id = Column(Integer, primary_key=True, index=True)
     followed_id = Column(Integer, ForeignKey("profiles.id", ondelete="CASCADE"), nullable=False)
     follower_id = Column(Integer, ForeignKey("profiles.id", ondelete="CASCADE"), nullable=False)
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+
+
+class ProductFavorite(Base):
+    __tablename__ = "product_favorites"
+    __table_args__ = (
+        UniqueConstraint("user_id", "product_id", name="uq_product_favorite_user_product"),
+    )
+
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, ForeignKey("profiles.id", ondelete="CASCADE"), nullable=False)
+    product_id = Column(Integer, ForeignKey("products.id", ondelete="CASCADE"), nullable=False)
     created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
