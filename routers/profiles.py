@@ -3,7 +3,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 from database import get_db
-from models import Profile, ProfileFollow, StoreRating
+from models import Product, ProductFavorite, Profile, ProfileFollow, StoreRating
 
 router = APIRouter(prefix="/profiles", tags=["profiles"])
 
@@ -25,6 +25,10 @@ class StoreRatingCreate(BaseModel):
 
 class ProfileFollowCreate(BaseModel):
     follower_id: int
+
+
+class ProductFavoritesUpdate(BaseModel):
+    product_ids: list[int] = Field(max_length=500)
 
 
 class PasswordUpdate(BaseModel):
@@ -182,6 +186,100 @@ def get_profile_follow_status(
         ).first() is not None
 
     return {"following": is_following, "followers_count": followers_count}
+
+
+@router.get("/{user_id}/following")
+def get_followed_profiles(user_id: int, db: Session = Depends(get_db)):
+    profile = db.query(Profile).filter(Profile.id == user_id).first()
+    if not profile:
+        raise HTTPException(status_code=404, detail="Kullanıcı profili bulunamadı.")
+
+    followed_profiles = db.query(Profile).join(
+        ProfileFollow,
+        ProfileFollow.followed_id == Profile.id,
+    ).filter(
+        ProfileFollow.follower_id == user_id,
+    ).order_by(ProfileFollow.id.desc()).all()
+
+    return [profile_response(followed_profile) for followed_profile in followed_profiles]
+
+
+@router.get("/{user_id}/favorites")
+def get_favorite_products(user_id: int, db: Session = Depends(get_db)):
+    if not db.query(Profile.id).filter(Profile.id == user_id).first():
+        raise HTTPException(status_code=404, detail="Kullanıcı profili bulunamadı.")
+
+    product_ids = db.query(ProductFavorite.product_id).join(
+        Product,
+        Product.id == ProductFavorite.product_id,
+    ).filter(
+        ProductFavorite.user_id == user_id,
+        Product.is_active.is_(True),
+    ).order_by(ProductFavorite.created_at.desc(), ProductFavorite.id.desc()).all()
+    return {"product_ids": [product_id for (product_id,) in product_ids]}
+
+
+@router.post("/{user_id}/favorites")
+def add_favorite_products(
+    user_id: int,
+    favorites_data: ProductFavoritesUpdate,
+    db: Session = Depends(get_db),
+):
+    if not db.query(Profile.id).filter(Profile.id == user_id).first():
+        raise HTTPException(status_code=404, detail="Kullanıcı profili bulunamadı.")
+    if any(product_id < 1 for product_id in favorites_data.product_ids):
+        raise HTTPException(status_code=422, detail="Ürün numarası geçersiz.")
+
+    requested_ids = list(dict.fromkeys(favorites_data.product_ids))
+    if requested_ids:
+        existing_products = {
+            product_id
+            for (product_id,) in db.query(Product.id).filter(
+                Product.id.in_(requested_ids),
+                Product.is_active.is_(True),
+            ).all()
+        }
+        ignored_product_ids = [product_id for product_id in requested_ids if product_id not in existing_products]
+        existing_favorite_ids = {
+            product_id
+            for (product_id,) in db.query(ProductFavorite.product_id).filter(
+                ProductFavorite.user_id == user_id,
+                ProductFavorite.product_id.in_(existing_products),
+            ).all()
+        } if existing_products else set()
+
+        db.add_all(
+            ProductFavorite(user_id=user_id, product_id=product_id)
+            for product_id in existing_products - existing_favorite_ids
+        )
+        db.commit()
+    else:
+        ignored_product_ids = []
+
+    saved_product_ids = db.query(ProductFavorite.product_id).join(
+        Product,
+        Product.id == ProductFavorite.product_id,
+    ).filter(
+        ProductFavorite.user_id == user_id,
+        Product.is_active.is_(True),
+    ).order_by(ProductFavorite.created_at.desc(), ProductFavorite.id.desc()).all()
+    return {
+        "product_ids": [product_id for (product_id,) in saved_product_ids],
+        "ignored_product_ids": ignored_product_ids,
+    }
+
+
+@router.delete("/{user_id}/favorites/{product_id}")
+def remove_favorite_product(user_id: int, product_id: int, db: Session = Depends(get_db)):
+    if not db.query(Profile.id).filter(Profile.id == user_id).first():
+        raise HTTPException(status_code=404, detail="Kullanıcı profili bulunamadı.")
+
+    db.query(ProductFavorite).filter(
+        ProductFavorite.user_id == user_id,
+        ProductFavorite.product_id == product_id,
+    ).delete(synchronize_session=False)
+    db.commit()
+    return {"product_id": product_id, "favorite": False}
 
 
 @router.post("/{user_id}/follow", status_code=status.HTTP_201_CREATED)
