@@ -4,6 +4,7 @@ from pydantic import BaseModel, Field
 from typing import Literal, Optional
 from database import get_db
 import models
+from models import ProductFavorite
 
 router = APIRouter(prefix="/api/products", tags=["Products"])
 
@@ -167,6 +168,7 @@ def delete_product(product_id: int, db: Session = Depends(get_db)):
     if not product:
         raise HTTPException(status_code=404, detail="İlan bulunamadı.")
 
+    db.query(ProductFavorite).filter(ProductFavorite.product_id == product_id).delete(synchronize_session=False)
     db.delete(product)
     db.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)
